@@ -250,7 +250,7 @@ rm test.log
         # carets, and a second round of cmd parsing over the arguments in
         # elixir.bat itself, so no single escaping survives both. Here
         # each argument is parsed once by cmd and once by erl.exe.
-        script = """@echo off
+        script = """@echo on
 setlocal
 set ELIXIR_HOME={elixir_home}
 set ERLANG_HOME={erlang_home}

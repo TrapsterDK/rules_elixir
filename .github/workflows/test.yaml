@@ -106,7 +106,7 @@ jobs:
       - name: TEST
         working-directory: test
         run: |
-          bazelisk test --test_output=all \
+          bazelisk test --test_output=all --test_timeout=60 \
             //:assertion_test \
             //:helped_test \
             //:two_file_test \
