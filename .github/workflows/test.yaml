@@ -106,11 +106,21 @@ jobs:
       - name: TEST
         working-directory: test
         run: |
-          bazelisk test \
+          bazelisk test --test_output=all \
             //:assertion_test \
             //:helped_test \
             //:two_file_test \
             //:quoted_opts_test
+      - name: DEBUG
+        if: always()
+        working-directory: test
+        run: |
+          cat bazel-bin/assertion_test.bat || true
+          ob=$(bazelisk info output_base)
+          ls "$ob/external" | head -50
+          find "$ob/external" -maxdepth 2 -path '*erlang_config*' -name 'BUILD*' -exec cat {} \; | head -80
+          find "$ob/external" -maxdepth 2 -path '*elixir_config*' -name 'BUILD*' -exec cat {} \; | head -80
+          env | grep -i "TEST\|TMP" | head
       - name: EXPECTED FAILURES FAIL
         working-directory: test
         run: |
