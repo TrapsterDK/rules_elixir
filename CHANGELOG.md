@@ -68,6 +68,17 @@ Adds a third way to supply Elixir: an already-compiled distribution.
   Fix the warnings or drop the option. The ELIXIRC action also no longer traces
   its command with `set -x`.
 
+- **Relative source paths in the debug info and docs of compiled modules**
+  (`private/elixir_bytecode.bzl`). `elixirc` expands every source to an absolute
+  path, which holds the sandbox directory, and stores it in the `Dbgi` chunk
+  (`file`) and the `Docs` chunk (`source_path`) of each `.beam`. After a
+  successful compile, `elixir_bytecode` rewrites those two fields to be relative
+  to the execroot, and it compiles with `ERL_COMPILER_OPTIONS=deterministic`,
+  which keeps the source path and options out of the `CInf` chunk. Nothing else
+  is rewritten: a module that embeds `__DIR__` or `__ENV__.file`, or code compiled
+  with `location: :keep`, still carries absolute paths, so this does not by
+  itself make every `.beam` independent of the build directory.
+
 ## 1.2.0
 
 First release from <https://github.com/bazelverse/rules_elixir>.
