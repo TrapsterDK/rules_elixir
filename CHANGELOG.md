@@ -54,6 +54,20 @@ Adds a third way to supply Elixir: an already-compiled distribution.
   moving a repository between the source and prebuilt paths is a `MODULE.bazel`
   edit and nothing else.
 
+### Fixed
+
+- **`--warnings-as-errors` fails the build** (`private/elixir_bytecode.bzl`).
+  Released `elixirc` (checked with 1.19.5 and 1.20.4) exits 0 on warnings even
+  with `--warnings-as-errors`; Elixir fixed that on main in
+  [de015a25d4](https://github.com/elixir-lang/elixir/commit/de015a25d468f11353697e094a73c534a501dd4f),
+  which is not released yet. `elixir_bytecode` now fails such an action itself
+  when `elixirc` printed a warning.
+
+  **This can break builds that passed before:** a target with
+  `--warnings-as-errors` in `elixirc_opts` whose sources have warnings now fails.
+  Fix the warnings or drop the option. The ELIXIRC action also no longer traces
+  its command with `set -x`.
+
 ## 1.2.0
 
 First release from <https://github.com/bazelverse/rules_elixir>.
