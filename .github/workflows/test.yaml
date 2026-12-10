@@ -84,6 +84,57 @@ jobs:
           name: bazel-testlogs-${{ matrix.otp }}
           path: |
             test/bazel-testlogs/*
+  test-windows:
+    # ex_unit_test only. Targets with elixir_app deps run elixirc through
+    # bin/elixir, which misreads paths under Git Bash, so they stay out.
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: CHECKOUT REPOSITORY
+        uses: actions/checkout@v4
+      - name: SETUP ERLANG/ELIXIR
+        uses: erlef/setup-beam@v1
+        with:
+          otp-version: "29.0"
+          elixir-version: "1.20.3-otp-29"
+      - name: CONFIGURE
+        working-directory: test
+        run: |
+          echo "build --color=yes" >> user.bazelrc
+      - name: TEST
+        working-directory: test
+        run: |
+          bazelisk test \
+            //:assertion_test \
+            //:helped_test \
+            //:two_file_test \
+            //:quoted_opts_test
+      - name: EXPECTED FAILURES FAIL
+        working-directory: test
+        run: |
+          if bazelisk test //:failing_test; then
+            echo "failing_test passed" >&2
+            exit 1
+          fi
+          if bazelisk test //:broken_test; then
+            echo "broken_test passed" >&2
+            exit 1
+          fi
+          # It must fail on its raise, not on a mangled -e argument.
+          grep -F "intentionally broken" bazel-testlogs/broken_test/test.log
+          if bazelisk test //:empty_test; then
+            echo "empty_test passed" >&2
+            exit 1
+          fi
+      - name: UPLOAD TEST LOGS
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bazel-testlogs-windows
+          path: |
+            test/bazel-testlogs/*
   examples-basic:
     runs-on: ubuntu-latest
     strategy:

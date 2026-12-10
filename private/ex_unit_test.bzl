@@ -24,6 +24,84 @@ def _package_relative_path(ctx, p):
         return p
     return p.removeprefix(ctx.label.package + "/")
 
+def _windows_dir(path):
+    return path.replace("/", "\\")
+
+def _windows_home(path):
+    """Turns an Erlang or Elixir home from the toolchain into a cmd path.
+
+    On Windows the external toolchains record their homes as MSYS2 paths,
+    such as /c/otp for C:\\otp, which is what the bash actions want. cmd
+    cannot use those. A relative home is relative to the runfiles dir,
+    which is the working directory when the runner starts.
+    """
+    if len(path) >= 2 and path[0] == "/" and path[1].isalpha() and (len(path) == 2 or path[2] == "/"):
+        return path[1].upper() + ":\\" + _windows_dir(path[3:])
+    if _is_absolute(path):
+        return _windows_dir(path)
+    return "%CD%\\" + _windows_dir(path)
+
+def _is_absolute(path):
+    return path.startswith("/") or (len(path) > 1 and path[1] == ":")
+
+# Options that elixir.bat turns into erl flags itself. The Windows runner
+# starts erl.exe directly, and Kernel.CLI skips these without a word, so
+# they would be silently dropped.
+_LAUNCHER_ONLY_OPTS = [
+    "+iex",
+    "--boot",
+    "--boot-var",
+    "--cookie",
+    "--erl",
+    "--erl-config",
+    "--hidden",
+    "--logger-otp-reports",
+    "--logger-sasl-reports",
+    "--name",
+    "--pipe-to",
+    "--sname",
+    "--vm-args",
+]
+
+def _cmd_quote(arg):
+    """Quotes arg as one argument of an erl.exe command line in a .bat file.
+
+    erl.exe splits its command line with the Microsoft C runtime rules: the
+    argument goes in double quotes, an embedded quote becomes \\", and
+    backslashes are doubled only where they precede a quote. cmd reads the
+    line first: it expands %, even inside quotes, so % is doubled; and it
+    treats ^ & | < > ( ) as operators outside what it sees as a quoted
+    string, which a \\" ends early, so there they are escaped with ^.
+    """
+    if "\n" in arg or "\r" in arg:
+        fail("ex_unit_test: a line break in elixir_opts cannot be passed on Windows: {}".format(repr(arg)))
+    quoted = "\""
+    backslashes = 0
+    for c in arg.elems():
+        if c == "\\":
+            backslashes += 1
+        elif c == "\"":
+            quoted += "\\" * (2 * backslashes + 1) + c
+            backslashes = 0
+        else:
+            quoted += "\\" * backslashes + c
+            backslashes = 0
+    quoted += "\\" * (2 * backslashes) + "\""
+
+    escaped = ""
+    in_quotes = False
+    for c in quoted.elems():
+        if c == "\"":
+            in_quotes = not in_quotes
+            escaped += c
+        elif c == "%":
+            escaped += "%%"
+        elif not in_quotes and c in "^&|<>()":
+            escaped += "^" + c
+        else:
+            escaped += c
+    return escaped
+
 def _impl(ctx):
     # TEST_TMPDIR, not TEST_UNDECLARED_OUTPUTS_DIR.
     #
@@ -147,10 +225,82 @@ rm test.log
             ]),
         )
     else:
-        fail("not implemented")
+        if maybe_install_erlang(ctx, short_path = True):
+            fail("ex_unit_test on Windows needs an external Erlang")
+        if ctx.attr.setup:
+            fail("ex_unit_test: setup is a bash snippet and is not supported on Windows")
+        for opt in ctx.attr.elixir_opts:
+            if opt in _LAUNCHER_ONLY_OPTS:
+                fail("ex_unit_test: {} is handled by the elixir launcher, which is not used on Windows; set ELIXIR_ERL_OPTIONS in env instead".format(opt))
+        env = "\n".join([
+            "set {}={}".format(k, v)
+            for k, v in ctx.attr.env.items()
+        ])
         output = ctx.actions.declare_file(ctx.label.name + ".bat")
-        script = """
-"""
+        copy_srcs_and_data_commands = [
+            'if not exist "%TEST_TMPDIR%\\{dir}" mkdir "%TEST_TMPDIR%\\{dir}"\r\ncopy /y "{src}" "%TEST_TMPDIR%\\{src}" >nul'.format(
+                dir = _windows_dir(s.path.rpartition("/")[0]),
+                src = _windows_dir(s.path),
+            )
+            for s in ctx.files.srcs + ctx.files.data
+        ]
+
+        # erl.exe is started directly, with the arguments elixir.bat would
+        # give it. Going through elixir.bat means `call`, which doubles
+        # carets, and a second round of cmd parsing over the arguments in
+        # elixir.bat itself, so no single escaping survives both. Here
+        # each argument is parsed once by cmd and once by erl.exe.
+        script = """@echo off
+setlocal
+set ELIXIR_HOME={elixir_home}
+set ERLANG_HOME={erlang_home}
+set PATH=%ELIXIR_HOME%\\bin;%ERLANG_HOME%\\bin;%PATH%
+set "TEST_TMPDIR=%TEST_TMPDIR:/=\\%"
+set ERL_LIBS=%TEST_SRCDIR%\\%TEST_WORKSPACE%\\{erl_libs_path}
+
+{copy_srcs_and_data_commands}
+
+cd /d "%TEST_TMPDIR%{package}"
+set HOME=%CD%
+
+{env}
+
+"%ERLANG_HOME%\\bin\\erl.exe" %ELIXIR_ERL_OPTIONS% -noshell -elixir_root "%ELIXIR_HOME%\\lib" -pa "%ELIXIR_HOME%\\lib\\elixir\\ebin" -s elixir start_cli -extra {elixir_opts} {srcs_args} > test.log 2>&1
+set STATUS=%ERRORLEVEL%
+type test.log
+if not "%STATUS%"=="0" exit /b %STATUS%
+
+rem The same check as on other platforms, on the same last 4 lines of the
+rem log: fail a suite that executed no tests and excluded none.
+set LINES=0
+for /f %%n in ('find /c /v "" ^< test.log') do set LINES=%%n
+set /a SKIP=LINES-4
+if %SKIP% gtr 0 (
+    more +%SKIP% test.log > summary.log
+) else (
+    copy /y test.log summary.log >nul
+)
+findstr /c:"excluded" summary.log >nul && goto :done
+findstr /r /c:"Result: 0 tests" /c:"[^0-9]0 tests," /c:"^0 tests," summary.log >nul
+if not errorlevel 1 (
+    echo ex_unit_test: the suite executed no tests, and excluded none 1>&2
+    exit /b 1
+)
+:done
+del test.log summary.log
+""".format(
+            elixir_home = _windows_home(elixir_home),
+            erlang_home = _windows_home(erlang_home),
+            erl_libs_path = _windows_dir(erl_libs_path),
+            package = "\\" + _windows_dir(package) if package else "",
+            copy_srcs_and_data_commands = "\r\n".join(copy_srcs_and_data_commands),
+            env = env,
+            elixir_opts = " ".join([_cmd_quote(opt) for opt in ctx.attr.elixir_opts]),
+            srcs_args = " ".join([
+                "-r " + _cmd_quote(_package_relative_path(ctx, s.path))
+                for s in ctx.files.srcs
+            ]),
+        ).replace("\r\n", "\n").replace("\n", "\r\n")
 
     ctx.actions.write(
         output = output,
@@ -186,8 +336,15 @@ ex_unit_test = rule(
         ),
         "tools": attr.label_list(cfg = "target"),
         "env": attr.string_dict(),
-        "setup": attr.string(),
-        "elixir_opts": attr.string_list(),
+        "setup": attr.string(
+            doc = "bash run before the suite. Not supported on Windows.",
+        ),
+        "elixir_opts": attr.string_list(
+            doc = "Arguments for elixir, before the -r of each source. " +
+                  "On Windows, the options that only the elixir launcher " +
+                  "handles, such as --erl, are rejected; use " +
+                  "ELIXIR_ERL_OPTIONS in env instead.",
+        ),
     },
     toolchains = ["//:toolchain_type"],
     test = True,

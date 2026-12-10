@@ -3,3 +3,8 @@ build --registry=https://bcr.bazel.build/
 build --incompatible_strict_action_env
 
 try-import %workspace%/user.bazelrc
+
+# ex_unit_test on Windows reads its inputs from the runfiles tree, which Bazel
+# does not create there by default.
+common --enable_platform_specific_config
+build:windows --enable_runfiles

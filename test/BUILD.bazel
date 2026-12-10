@@ -60,6 +60,24 @@ ex_unit_test(
     },
 )
 
+ex_unit_test(
+    name = "quoted_opts_test",
+    srcs = [
+        "test/assertion_test.exs",
+    ],
+    # Characters that bash or cmd treat specially must reach elixir as they
+    # are written here, and a trailing backslash must not escape the quote
+    # that closes the argument.
+    elixir_opts = [
+        "-e",
+        'actual = "\\"%PATH%^&|<>() \\\\"; expected = <<34, 37, 80, 65, 84, 72, 37, 94, 38, 124, 60, 62, 40, 41, 32, 92>>; if actual != expected, do: raise("elixir_opts were mangled: " <> inspect(actual))',
+    ],
+    env = {
+        "ERL_COMPILER_OPTIONS": "deterministic",
+        "ELIXIR_ERL_OPTIONS": "+fnu",
+    },
+)
+
 sh_test(
     name = "escript_test",
     size = "small",
