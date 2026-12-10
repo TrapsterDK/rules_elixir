@@ -1,0 +1,21 @@
+load("@rules_elixir//:elixir_app.bzl", "elixir_app")
+
+# elixir_app must leave testonly unset unless it is given, so that this
+# package default reaches every generated target. If it passed
+# testonly = False instead, the targets of "user" would not be testonly and
+# would fail analysis on their dependency on the testonly "helper".
+package(default_testonly = True)
+
+elixir_app(
+    name = "helper",
+    app_name = "helper",
+    srcs = ["helper/helper.ex"],
+    testonly = True,
+)
+
+elixir_app(
+    name = "user",
+    app_name = "user",
+    srcs = ["user/user.ex"],
+    deps = [":helper"],
+)

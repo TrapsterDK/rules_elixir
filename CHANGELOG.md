@@ -54,6 +54,18 @@ Adds a third way to supply Elixir: an already-compiled distribution.
   moving a repository between the source and prebuilt paths is a `MODULE.bazel`
   edit and nothing else.
 
+- **`name`, `target_compatible_with`, `testonly` and `tags` on `elixir_app`**
+  (`elixir_app.bzl`).
+
+  `name` defaults to `"erlang_app"`, which keeps every target name and output
+  directory as before. Any other name prefixes the internal targets with
+  `<name>_` and their output directories with `<name>/`, so several apps can
+  share a package. The README example, which names its app, needs this.
+
+  `target_compatible_with`, `testonly` and `tags` go to every generated target.
+  Left unset, they are not passed at all, so `package(default_testonly = ...)`
+  still applies.
+
 ## 1.2.0
 
 First release from <https://github.com/bazelverse/rules_elixir>.
