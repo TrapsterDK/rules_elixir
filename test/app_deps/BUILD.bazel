@@ -1,0 +1,28 @@
+load("@rules_elixir//:elixir_app.bzl", "elixir_app")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+elixir_app(
+    app_name = "main_app",
+    build_deps = ["//app_deps/dep:build_dep"],
+    runtime_deps = ["//app_deps/dep:runtime_dep"],
+    deps = ["//app_deps/dep:erlang_app"],
+)
+
+# The .app file must list deps and runtime_deps in applications, so OTP
+# starts them first, and must leave build_deps out. main_app.ex uses a
+# macro from build_dep_app, so build_deps do reach the compiler.
+sh_test(
+    name = "app_file_lists_deps_test",
+    size = "small",
+    srcs = ["app_file_lists_deps_test.sh"],
+    args = [
+        "$(rootpath :app_file)",
+        "kernel",
+        "stdlib",
+        "elixir",
+        "dep_app",
+        "runtime_dep_app",
+        "!build_dep_app",
+    ],
+    data = [":app_file"],
+)

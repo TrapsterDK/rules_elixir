@@ -1,0 +1,20 @@
+load("@rules_elixir//:elixir_app.bzl", "elixir_app")
+
+package(default_visibility = ["//app_deps:__pkg__"])
+
+elixir_app(
+    app_name = "dep_app",
+    srcs = ["lib/dep_app.ex"],
+)
+
+elixir_app(
+    name = "build_dep",
+    app_name = "build_dep_app",
+    srcs = ["build_dep/build_dep_app.ex"],
+)
+
+elixir_app(
+    name = "runtime_dep",
+    app_name = "runtime_dep_app",
+    srcs = ["runtime_dep/runtime_dep_app.ex"],
+)

@@ -66,6 +66,18 @@ Adds a third way to supply Elixir: an already-compiled distribution.
   Left unset, they are not passed at all, so `package(default_testonly = ...)`
   still applies.
 
+- **`build_deps` and `runtime_deps` on `elixir_app`** (`elixir_app.bzl`), as in
+  rules_erlang's `erlang_app`. `build_deps` are only available to the compiler
+  and stay out of the `.app` file, like Mix's `runtime: false`. `runtime_deps`
+  are listed in the `.app` file but not compiled against. `deps` are both.
+
+### Fixed
+
+- **`elixir_app` lists its deps in the `.app` file** (`elixir_app.bzl`).
+  `deps` were compiled against but not passed to `app_file`, so `applications`
+  held only `kernel`, `stdlib`, `elixir` and `extra_apps`, and OTP did not start
+  the dependency applications before the app.
+
 ## 1.2.0
 
 First release from <https://github.com/bazelverse/rules_elixir>.

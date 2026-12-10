@@ -19,7 +19,9 @@ def elixir_app(
         data = [],
         elixirc_opts = [],
         ez_deps = [],
+        build_deps = [],
         deps = [],
+        runtime_deps = [],
         target_compatible_with = None,
         testonly = None,
         tags = None,
@@ -38,7 +40,14 @@ def elixir_app(
       srcs: Sources. Defaults to "lib/**/*.ex"
       elixirc_opts: elixirc options
       ez_deps: Dependencies that are .ez files
-      deps: ErlangAppInfo labels
+      build_deps: ErlangAppInfo labels needed only to compile, such as
+          a library of macros. They are not listed in the .app file and
+          are not runtime deps of the app (Mix's `runtime: false`).
+      deps: ErlangAppInfo labels needed to compile and at runtime. They
+          are listed in the applications of the .app file, so OTP starts
+          them before the app.
+      runtime_deps: ErlangAppInfo labels needed only at runtime. They are
+          listed in the .app file but not available to the compiler.
       target_compatible_with: Passed to every generated target, when set
       testonly: Passed to every generated target, when set. When unset,
           the package's default_testonly applies.
@@ -78,7 +87,7 @@ def elixir_app(
         dest = _prefixed(name, "beam_files", "/"),
         elixirc_opts = elixirc_opts,
         ez_deps = ez_deps,
-        deps = deps,
+        deps = build_deps + deps,
         **common
     )
 
@@ -88,6 +97,7 @@ def elixir_app(
         app_name = app_name,
         extra_apps = ["elixir"] + extra_apps,
         modules = [":" + beam_files],
+        deps = deps + runtime_deps,
         **(common | kwargs)
     )
 
@@ -122,6 +132,6 @@ def elixir_app(
         visibility = ["//visibility:public"],
         deps = [
             ":" + without_overlap,
-        ] + deps,
+        ] + deps + runtime_deps,
         **common
     )
