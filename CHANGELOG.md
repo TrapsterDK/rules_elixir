@@ -54,6 +54,17 @@ Adds a third way to supply Elixir: an already-compiled distribution.
   moving a repository between the source and prebuilt paths is a `MODULE.bazel`
   edit and nothing else.
 
+- **`ex_unit_test` on Windows** (`private/ex_unit_test.bzl`). It failed with
+  "not implemented"; it now writes a `.bat` runner. It needs an external Erlang
+  and `--enable_runfiles`, which Bazel leaves off on Windows by default. It
+  turns the MSYS2 paths the external toolchains record into Windows paths,
+  starts `erl.exe` directly with the arguments `elixir.bat` would pass, and
+  quotes each of `elixir_opts` for cmd and `erl.exe`. It keeps the check that
+  fails a suite that ran no tests and excluded none. `setup`, which is bash, and
+  the options that only the `elixir` launcher handles, such as `--erl`, fail
+  analysis there. A new CI job runs the `ex_unit_test` targets of `test/` that
+  have no `elixir_app` deps on Windows.
+
 ## 1.2.0
 
 First release from <https://github.com/bazelverse/rules_elixir>.
